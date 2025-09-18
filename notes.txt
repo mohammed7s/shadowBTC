@@ -1,0 +1,313 @@
+Project Overview
+
+  We are building a Bitcoin script verification library in Noir that generates
+  zero-knowledge proofs of valid UTXO unlocks. The core goal is: given a UTXO script
+   hash + proof → bool, where the proof demonstrates the prover can unlock the UTXO
+  without revealing their signature or private key.
+
+  Key Privacy Model:
+  - Public inputs: UTXO script hash, verification result (bool)
+  - Private inputs: Signature, unlocking script, locking script, transaction hash
+  - Proof: Cryptographic certificate that script execution succeeded, without
+  revealing private data
+
+  Technical Architecture Decisions
+
+  Noir Optimization Strategy
+
+  After researching Noir's capabilities, we discovered Noir automatically handles:
+  - ✅ Dead code elimination - Unused constraints optimized away
+  - ✅ Lookup tables - Black box functions use backend-optimized implementations
+  - ✅ Dynamic arrays - Variable-length operations handled efficiently
+  - ✅ Conditional optimization - if/else chains optimized by ACIR compiler
+  - ✅ Backend-agnostic optimization - KZG/UltraHONK specific optimizations applied
+  automatically
+
+  This means we can write clean, readable code and let Noir handle ZK circuit 
+  optimization, rather than manually implementing lookup tables or constraint 
+  selectors.
+
+  Stack Machine Design
+
+  - Variable-length arrays - Using Noir's dynamic array support instead of
+  fixed-size
+  - Clean conditional logic - Simple if/else for opcode dispatch, not manual
+  selectors
+  - Standard library usage - Leveraging std::ecdsa::secp256k1, std::hash, std::array
+
+  Repository Structure
+
+  bitcoin-script.nr/
+  ├── src/
+  │   ├── main.nr                 # Main circuit entry point
+  │   ├── lib.nr                  # Module exports
+  │   ├── types.nr                # Core data structures
+  │   ├── stack.nr                # Stack operations
+  │   ├── script.nr               # Script execution engine
+  │   ├── opcodes.nr              # Bitcoin opcode implementations
+  │   ├── crypto.nr               # Crypto utilities (wrapping std::)
+  │   ├── payments.nr             # Payment type verification
+  │   └── utils.nr                # Helper functions
+  ├── tests/
+  │   ├── p2pkh_test.nr          # P2PKH integration tests
+  │   ├── p2sh_test.nr           # P2SH integration tests
+  │   ├── stack_test.nr          # Stack unit tests
+  │   └── opcode_test.nr         # Opcode unit tests
+  ├── examples/
+  │   ├── p2pkh_unlock.nr        # Complete P2PKH example
+  │   └── p2sh_unlock.nr         # Complete P2SH example
+  ├── Nargo.toml                 # Project configuration
+  └── README.md
+
+  Core Components & Function Signatures
+
+  1. Main Circuit Interface (main.nr)
+
+  fn main(
+      utxo_script_hash: pub [u8; 32],    // Public: UTXO being unlocked
+      script_sig: [u8],                  // Private: unlocking script
+      script_pubkey: [u8],               // Private: locking script  
+      tx_hash: [u8; 32],                 // Private: transaction hash
+      input_index: u32                   // Private: input index
+  ) -> pub bool;                         // Public: verification result
+
+  fn verify_unlock_proof(
+      proof: Proof,
+      utxo_script_hash: [u8; 32]
+  ) -> bool;
+
+  2. Core Data Types (types.nr)
+
+  struct StackElement {
+      data: [u8],                        // Variable length byte array
+      is_number: bool,                   // Interpretation flag
+  }
+
+  struct Stack {
+      elements: [StackElement],          // Dynamic array
+      alt_stack: [StackElement],         // For OP_TOALTSTACK/OP_FROMALTSTACK
+  }
+
+  struct ScriptContext {
+      stack: Stack,
+      pc: u32,                           // Program counter
+      op_count: u32,                     // Operation count (DoS limits)
+      if_stack: [bool],                  // Conditional execution state
+      tx_hash: [u8; 32],                // Transaction context
+      input_index: u32,                  // Input being validated
+  }
+
+  3. Stack Operations (stack.nr)
+
+  impl Stack {
+      fn new() -> Self;
+      fn push(&mut self, element: StackElement);
+      fn pop(&mut self) -> Option<StackElement>;
+      fn peek(&self) -> Option<StackElement>;
+      fn size(&self) -> u32;
+      fn is_empty(&self) -> bool;
+
+      // Bitcoin-specific operations
+      fn dup(&mut self);                 // OP_DUP
+      fn swap(&mut self);                // OP_SWAP
+      fn rot(&mut self);                 // OP_ROT
+      fn over(&mut self);                // OP_OVER
+      fn pick(&mut self, n: u32);        // OP_PICK
+      fn roll(&mut self, n: u32);        // OP_ROLL
+      fn drop(&mut self);                // OP_DROP
+      fn nip(&mut self);                 // OP_NIP
+      fn tuck(&mut self);                // OP_TUCK
+      fn to_alt_stack(&mut self);        // OP_TOALTSTACK
+      fn from_alt_stack(&mut self);      // OP_FROMALTSTACK
+  }
+
+  4. Script Engine (script.nr)
+
+  fn execute_bitcoin_script(
+      script_sig: [u8],
+      script_pubkey: [u8],
+      tx_hash: [u8; 32],
+      input_index: u32
+  ) -> bool;
+
+  fn execute_script(context: &mut ScriptContext, script: [u8]) -> bool;
+  fn execute_opcode(context: &mut ScriptContext, opcode: u8) -> bool;
+  fn parse_data_element(script: [u8], pc: &mut u32) -> [u8];
+
+  5. Bitcoin Opcodes (opcodes.nr)
+
+  // Core opcode constants
+  global OP_FALSE: u8 = 0;
+  global OP_TRUE: u8 = 81;
+  global OP_DUP: u8 = 118;
+  global OP_HASH160: u8 = 169;
+  global OP_EQUAL: u8 = 135;
+  global OP_EQUALVERIFY: u8 = 136;
+  global OP_CHECKSIG: u8 = 172;
+  global OP_VERIFY: u8 = 105;
+
+  // Opcode implementations
+  fn op_push_data(context: &mut ScriptContext, length: u8) -> bool;
+  fn op_dup(stack: &mut Stack) -> bool;
+  fn op_hash160(stack: &mut Stack) -> bool;
+  fn op_equal(stack: &mut Stack) -> bool;
+  fn op_equalverify(stack: &mut Stack) -> bool;
+  fn op_checksig(stack: &mut Stack, tx_hash: [u8; 32], input_index: u32) -> bool;
+  fn op_verify(stack: &mut Stack) -> bool;
+
+  6. Cryptographic Operations (crypto.nr)
+
+  use std::ecdsa::secp256k1;
+
+  fn verify_ecdsa_signature(
+      message_hash: [u8; 32],
+      signature: [u8; 64],               // r || s  
+      public_key: [u8; 33]               // Compressed pubkey
+  ) -> bool;
+
+  fn sha256(data: [u8]) -> [u8; 32];
+  fn ripemd160(data: [u8]) -> [u8; 20];
+  fn hash160(data: [u8]) -> [u8; 20];    // sha256 then ripemd160
+  fn hash_script(script: [u8]) -> [u8; 32];
+
+  7. Payment Type Verification (payments.nr)
+
+  fn verify_p2pkh(
+      script_sig: [u8],                  // <signature> <pubkey>
+      script_pubkey: [u8],               // OP_DUP OP_HASH160 <pubkey_hash> 
+  OP_EQUALVERIFY OP_CHECKSIG
+      tx_hash: [u8; 32],
+      input_index: u32
+  ) -> bool;
+
+  fn verify_p2sh(
+      script_sig: [u8],                  // <data>... <redeem_script>
+      script_pubkey: [u8],               // OP_HASH160 <script_hash> OP_EQUAL
+      tx_hash: [u8; 32],
+      input_index: u32
+  ) -> bool;
+
+  Incremental Implementation Plan - Building Block Philosophy
+
+  Phase 1: Foundation - Stack & Basic Operations
+
+  Goal: Rock-solid stack operations
+  Build:
+  - types.nr - Stack, StackElement
+  - stack.nr - push(), pop(), peek(), size()
+  Test: Unit tests for all stack operations
+  Success Criteria: Stack can handle 1000+ operations without issues
+
+  Phase 2: Basic Opcodes
+
+  Goal: Simplest opcodes working perfectly
+  Build on: Phase 1 stack
+  Add:
+  - opcodes.nr - OP_DUP, OP_DROP, OP_SWAP
+  - Basic opcode dispatcher
+  Test: Each opcode individually + combinations
+  Success Criteria: Can execute sequences like PUSH 5, DUP, SWAP, DROP
+
+  Phase 3: Script Parsing & Execution Framework
+
+  Goal: Can parse and execute simple scripts
+  Build on: Phase 2 opcodes
+  Add:
+  - script.nr - Script parser, execution loop
+  - Data push operations (OP_PUSHDATA)
+  Test: Parse and execute scripts with known outputs
+  Success Criteria: Can execute script [PUSH "hello", DUP, DROP]
+
+  Phase 4: Hashing Operations
+
+  Goal: Crypto hashing works perfectlyBuild on: Phase 3 script engine
+  Add:
+  - crypto.nr - sha256(), ripemd160(), hash160()
+  - OP_HASH160, OP_SHA256 opcodes
+  Test: Hash known test vectors, compare with Bitcoin Core
+  Success Criteria: OP_HASH160 produces identical output to Bitcoin
+
+  Phase 5: Signature Verification
+
+  Goal: ECDSA signature verification working
+  Build on: Phase 4 hashing
+  Add:
+  - ECDSA verification using std::ecdsa::secp256k1
+  - OP_CHECKSIG opcode
+  Test: Verify known Bitcoin signatures
+  Success Criteria: Can verify real Bitcoin transaction signatures
+
+  Phase 6: P2PKH Complete Flow
+
+  Goal: End-to-end P2PKH unlock working
+  Build on: Phase 5 signature verification
+  Add:
+  - OP_EQUAL, OP_EQUALVERIFY opcodes
+  - Complete P2PKH script execution
+  Test: Real P2PKH transactions from Bitcoin testnet
+  Success Criteria: Can unlock actual P2PKH UTXOs
+
+  Phase 7: Proof Generation Infrastructure
+
+  Goal: ZK proofs working end-to-end
+  Build on: Phase 6 P2PKH
+  Add:
+  - main.nr circuit interface
+  - Prover.toml input handling
+  - Proof generation/verification pipeline
+  Test: Generate proofs for P2PKH unlocks
+  Success Criteria: Can prove P2PKH unlock without revealing signature
+
+  Phase 8: P2SH Support
+
+  Goal: P2SH unlocks working
+  Build on: Phase 7 proof infrastructureAdd:
+  - Redeem script execution
+  - P2SH verification logic
+  Test: Real P2SH transactions
+  Success Criteria: Can unlock P2SH UTXOs with proofs
+
+  Testing Philosophy
+
+  Each phase MUST have:
+  1. Unit tests - Every function tested individually
+  2. Integration tests - Components working together
+  3. Bitcoin compatibility tests - Using real Bitcoin test vectors
+  4. Performance tests - Constraint count analysis
+  5. Example usage - Working demo of the phase
+
+  No advancing to next phase until:
+  - ✅ All tests pass
+  - ✅ Code review complete
+  - ✅ Performance acceptable
+  - ✅ Example works perfectly
+
+  Proof Generation Workflow
+
+  The main function defines the circuit constraints but does NOT generate proofs.
+  The actual workflow is:
+
+  # 1. Compile circuit
+  nargo compile
+
+  # 2. Generate proof (with private inputs in Prover.toml)
+  nargo prove
+
+  # 3. Verify proof (with public inputs)
+  nargo verify
+
+  Key Design Principles
+
+  1. Leverage Noir's optimizations - Write clean code, let compiler optimize
+  2. Bitcoin compatibility - Follow exact Bitcoin Core script semantics
+  3. Privacy-first - Hide signatures while proving valid unlock
+  4. Incremental development - Test each component thoroughly before building next
+  5. Standard library usage - Use std::ecdsa::secp256k1, std::hash where possible
+  
+  
+  
+  
+  Day1: 
+  - researched approaches to zkVMs and stack based found this: https://rareskills.io/post/zkvm
+  - wondering whether to use noir (snark based) or SP1 and here is what i thought: given i might be interested in developing a privacy poools project where one tx on a rollup might be one tx then it might be lighter to do it one by one. Whereas sp1 might be great for a full on rollup. Either way im still ineterestedin evaluating more. for now, i decided to go with noir based approach. 
+  - stack choice of using fixed array vs boundedVec. Issue is that the stack itself is a bounded Vec but elements cant be variable also. so needs to be fixed array.  
