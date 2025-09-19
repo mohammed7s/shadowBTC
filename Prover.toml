@@ -1,0 +1,3 @@
+# Input for medium script test (2.5x size)
+script_data = [1, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]  # Push 1 byte (0xFF)
+script_len = 2

@@ -306,8 +306,56 @@ Project Overview
   
   
   
-  
-  Day1: 
+## Day1: 
+
   - researched approaches to zkVMs and stack based found this: https://rareskills.io/post/zkvm
   - wondering whether to use noir (snark based) or SP1 and here is what i thought: given i might be interested in developing a privacy poools project where one tx on a rollup might be one tx then it might be lighter to do it one by one. Whereas sp1 might be great for a full on rollup. Either way im still ineterestedin evaluating more. for now, i decided to go with noir based approach. 
-  - stack choice of using fixed array vs boundedVec. Issue is that the stack itself is a bounded Vec but elements cant be variable also. so needs to be fixed array.  
+  
+  ● Problems We Faced Today
+
+  • Nested slices error: BoundedVec<StackElement> where StackElement had [u8] slice created illegal nested slices
+  - Fixed: Changed to [u8; MAX_ELEMENT_SIZE] fixed array
+
+  • Missing push() method: Arrays don't have push() in Noir
+  - Fixed: Used BoundedVec which has push()/pop() methods
+
+  • Variable loop bounds: for _ in 0..(self.length - 1) not allowed in ZK circuits
+  - Fixed: Used fixed bounds for i in 0..8 with conditional logic inside
+
+  • Early return not supported: return statements not allowed in Noir
+  - Fixed: Used if-else expressions instead
+
+  • Bit shift operators: << and >> not supported in Noir
+  - Fixed: Used multiplication/division by 256 instead
+
+  • Boolean operators: && not supported, only &
+
+  • Number handling truncation: Single-byte encoding limited to 0-255 range
+  - Fixed: Implemented proper Bitcoin-compatible little-endian encoding with sign bits
+  
+ 
+ 
+ Day2: 
+
+  Stack Implementation: We built a Bitcoin script execution engine using fixed arrays instead of dynamic collections. The Stack struct uses [StackElement; MAX_STACK_SIZE] with
+   manual length tracking (elements_len) rather than BoundedVec. Each StackElement contains a fixed [u8; MAX_ELEMENT_SIZE] array plus a length field for Bitcoin-compatible
+  byte storage. The script execution engine parses bytecode sequentially, handling data push operations (opcodes 1-75) and basic operations (DUP=76, EQUAL=77, DROP=78) with a
+  program counter approach.
+
+  Core Design Philosophy: We prioritized ZK circuit efficiency over code elegance, choosing fixed-size arrays, manual bounds checking, and explicit unrolling over loops. The
+  execution model validates scripts by ensuring exactly one truthy element remains on the stack after execution, following Bitcoin's script validation rules.
+
+  Constraint Optimization Journey
+
+  Major Optimizations Applied:
+  • Removed BoundedVec → Fixed arrays: 186,585 → 119,205 constraints (-36%)
+  • Eliminated nested loops → Unrolled execution: 343,860 → 63,379 constraints (-82% from doubled arrays)
+  • Array size scaling tests: 10→20→50 bytes revealed super-linear constraint growth (5x constraints for 2.5x size)
+
+  Key Learnings: BoundedVec and nested loops are major constraint killers in ZK circuits. Even with optimizations, scaling to Bitcoin-sized arrays (520 bytes) appears
+  impossible with current approach - we'd need unconstrained functions or pattern-specific circuits rather than a general VM. Current best: 50-byte arrays = 317,074
+  constraints, while Bitcoin needs 520-byte elements.
+
+
+
+ 

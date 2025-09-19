@@ -1,6 +1,6 @@
 // Unit tests for Bitcoin Script Stack operations
 
-use crate::types::{Stack, StackElement};
+use crate::types::Stack;
 use crate::stack::{element_from_number, element_from_bytes, empty_element, true_element};
 
 #[test]
@@ -178,7 +178,7 @@ fn test_bitcoin_script_sequence() {
     // Simulate: PUSH pubkey, DUP
     let pubkey = element_from_bytes([0x02, 0x03, 0x04]); // Mock pubkey
     stack.push(pubkey);
-    stack.dup();
+    let _success = stack.dup();
     
     assert(stack.stack_size() == 2);
     

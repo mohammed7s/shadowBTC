@@ -1,52 +1,56 @@
 // Bitcoin Script Stack Operations - Essential operations only for POC
 
-use crate::types::{Stack, StackElement};
+use crate::types::{Stack, StackElement, MAX_STACK_SIZE};
 
 impl Stack {
     // Essential stack operations for P2PKH/P2SH POC
     
     // Push element onto the stack
     pub fn push(&mut self, element: StackElement) {
-        self.elements.push(element);
+        if self.elements_len < MAX_STACK_SIZE {
+            self.elements[self.elements_len] = element;
+            self.elements_len += 1;
+        }
     }
 
     // Pop element from the stack (returns None if empty)
     pub fn pop(&mut self) -> Option<StackElement> {
-        if self.elements.len() == 0 {
+        if self.elements_len == 0 {
             Option::none()
         } else {
-            let element = self.elements.pop();
+            self.elements_len -= 1;
+            let element = self.elements[self.elements_len];
             Option::some(element)
         }
     }
 
     // Peek at top element without removing it
     pub fn peek(self) -> Option<StackElement> {
-        if self.elements.len() == 0 {
+        if self.elements_len == 0 {
             Option::none()
         } else {
-            let top_index = self.elements.len() - 1;
-            Option::some(self.elements.get(top_index))
+            let top_index = self.elements_len - 1;
+            Option::some(self.elements[top_index])
         }
     }
 
     // Get current stack size
     pub fn stack_size(self) -> u32 {
-        self.elements.len() as u32
+        self.elements_len
     }
 
     // Check if stack is empty
     pub fn is_empty(self) -> bool {
-        self.elements.len() == 0
+        self.elements_len == 0
     }
 
     // OP_DUP - Duplicate the top stack item (essential for P2PKH)
     pub fn dup(&mut self) -> bool {
-        if self.elements.len() == 0 {
+        if self.elements_len == 0 {
             false  // Can't duplicate from empty stack
         } else {
-            let top_index = self.elements.len() - 1;
-            let top_element = self.elements.get(top_index);
+            let top_index = self.elements_len - 1;
+            let top_element = self.elements[top_index];
             self.push(top_element);
             true
         }
@@ -54,7 +58,7 @@ impl Stack {
 
     // OP_DROP - Remove the top stack item
     pub fn drop(&mut self) -> bool {
-        if self.elements.len() == 0 {
+        if self.elements_len == 0 {
             false  // Can't drop from empty stack
         } else {
             let _ = self.pop();

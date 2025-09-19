@@ -1,10 +1,10 @@
 // Core data types for Bitcoin Script execution - Simple approach
 
-use std::collections::bounded_vec::BoundedVec;
+// Removed BoundedVec import - using fixed arrays instead
 
-// Maximum sizes for reasonable limits
-pub global MAX_ELEMENT_SIZE: u32 = 520;    // Max size of a single stack element  
-pub global MAX_STACK_SIZE: u32 = 1000;     // Max stack depth
+// Maximum sizes - medium for constraint testing  
+pub global MAX_ELEMENT_SIZE: u32 = 50;     // 2.5x from 20
+pub global MAX_STACK_SIZE: u32 = 50;       // 2.5x from 20
 
 // A single element on the Bitcoin script stack
 // Simple approach: store as bytes, convert to numbers when needed
@@ -30,54 +30,15 @@ impl StackElement {
         }
     }
 
-    // Create element from a number (Bitcoin-compatible encoding)
+    // Create element from a number (Bitcoin-compatible encoding) - OPTIMIZED with unconstrained
     pub fn from_number(num: i64) -> Self {
-        let mut fixed_data = [0; MAX_ELEMENT_SIZE];
-        
-        // Handle zero as empty (Bitcoin standard)
-        if num == 0 {
-            StackElement {
-                data: fixed_data,
-                length: 0,
-            }
-        } else {
-            // Convert to little-endian bytes
-            let mut abs_num = if num < 0 { (-num) as u64 } else { num as u64 };
-            let is_negative = num < 0;
-            let mut length = 0;
-            
-            // Extract bytes in little-endian order (fixed loop bound)
-            for _ in 0..8 { // Max 8 bytes for i64
-                if abs_num > 0 {
-                    fixed_data[length] = (abs_num & 255) as u8;
-                    abs_num = abs_num / 256; // Use division instead of bit shift
-                    length += 1;
-                }
-            }
-            
-            // Handle sign bit according to Bitcoin rules
-            if is_negative {
-                // If high bit of last byte is set, need extra byte for sign
-                if (length > 0) & ((fixed_data[length - 1] & 128) != 0) {
-                    fixed_data[length] = 128;
-                    length += 1;
-                } else if length > 0 {
-                    // Set sign bit in last byte
-                    fixed_data[length - 1] = fixed_data[length - 1] | 128;
-                }
-            } else {
-                // Positive number: if high bit set, need extra zero byte
-                if (length > 0) & ((fixed_data[length - 1] & 128) != 0) {
-                    fixed_data[length] = 0;
-                    length += 1;
-                }
-            }
-            
-            StackElement {
-                data: fixed_data,
-                length: length as u32,
-            }
-        }
+        // Safety: 'element' is properly constrained below in 'assert(num == reconstructed_num);'
+        let element = unsafe { i64_to_element(num) };
+
+        // Verify using cheap multiplication-based reconstruction
+        let reconstructed_num = element.to_number();
+        assert(num == reconstructed_num);
+        element
     }
 
     // Convert to number (Bitcoin-compatible decoding)
@@ -135,9 +96,10 @@ impl StackElement {
             false
         } else {
             let mut has_nonzero = false;
-            // Check if all bytes are zero - use fixed loop bound
-            for i in 0..MAX_ELEMENT_SIZE {
-                if (i < self.length) & (self.data[i] != 0) {
+            // Check only the actual length, with a reasonable bound
+            let check_len = if self.length > 100 { 100 } else { self.length };
+            for i in 0..50 { // Use MAX_ELEMENT_SIZE as bound
+                if (i < check_len) & (self.data[i] != 0) {
                     has_nonzero = true;
                 }
             }
@@ -152,7 +114,7 @@ impl StackElement {
         } else {
             let mut all_equal = true;
             // Use fixed loop bound
-            for i in 0..MAX_ELEMENT_SIZE {
+            for i in 0..50 { // MAX_ELEMENT_SIZE
                 if (i < self.length) & (self.data[i] != other.data[i]) {
                     all_equal = false;
                 }
@@ -169,16 +131,74 @@ impl StackElement {
 
 // The main Bitcoin script stack
 pub struct Stack {
-    pub elements: BoundedVec<StackElement, MAX_STACK_SIZE>,  // Main stack storage
-    pub alt_elements: BoundedVec<StackElement, MAX_STACK_SIZE>, // Alt stack for OP_TOALTSTACK/OP_FROMALTSTACK  
+    pub elements: [StackElement; MAX_STACK_SIZE],  // Fixed array for main stack
+    pub alt_elements: [StackElement; MAX_STACK_SIZE], // Fixed array for alt stack
+    pub elements_len: u32,  // Manual size tracking for main stack
+    pub alt_elements_len: u32,  // Manual size tracking for alt stack
 }
 
 impl Stack {
     // Create a new empty stack
     pub fn new() -> Self {
+        let empty_element = StackElement {
+            data: [0; MAX_ELEMENT_SIZE],
+            length: 0,
+        };
         Stack {
-            elements: BoundedVec::new(),
-            alt_elements: BoundedVec::new(),
+            elements: [empty_element; MAX_STACK_SIZE],
+            alt_elements: [empty_element; MAX_STACK_SIZE],
+            elements_len: 0,
+            alt_elements_len: 0,
+        }
+    }
+}
+
+// UNCONSTRAINED: Expensive division-based number to bytes conversion
+unconstrained fn i64_to_element(num: i64) -> StackElement {
+    let mut fixed_data = [0; MAX_ELEMENT_SIZE];
+    
+    // Handle zero as empty (Bitcoin standard)
+    if num == 0 {
+        StackElement {
+            data: fixed_data,
+            length: 0,
+        }
+    } else {
+        // Convert to little-endian bytes (expensive divisions here - but unconstrained!)
+        let mut abs_num = if num < 0 { (-num) as u64 } else { num as u64 };
+        let is_negative = num < 0;
+        let mut length = 0;
+        
+        // Extract bytes in little-endian order (fixed loop bound)
+        for _ in 0..8 { // Max 8 bytes for i64
+            if abs_num > 0 {
+                fixed_data[length] = (abs_num & 255) as u8;
+                abs_num = abs_num / 256; // EXPENSIVE DIVISION - but unconstrained!
+                length += 1;
+            }
+        }
+        
+        // Handle sign bit according to Bitcoin rules
+        if is_negative {
+            // If high bit of last byte is set, need extra byte for sign
+            if (length > 0) & ((fixed_data[length - 1] & 128) != 0) {
+                fixed_data[length] = 128;
+                length += 1;
+            } else if length > 0 {
+                // Set sign bit in last byte
+                fixed_data[length - 1] = fixed_data[length - 1] | 128;
+            }
+        } else {
+            // Positive number: if high bit set, need extra zero byte
+            if (length > 0) & ((fixed_data[length - 1] & 128) != 0) {
+                fixed_data[length] = 0;
+                length += 1;
+            }
+        }
+        
+        StackElement {
+            data: fixed_data,
+            length: length as u32,
         }
     }
 }
