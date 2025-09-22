@@ -15,8 +15,9 @@ fn main(
     utxo_script_hash: pub [u8; 20],        // The UTXO's script hash from blockchain
     
     // PRIVATE INPUTS: What only the prover knows
-    script_sig: [u8; 25],                  // Unlocking script (signature + pubkey)
-    script_pubkey: [u8; 25]                // Locking script from UTXO
+    script_sig: [u8; 75],                  // Unlocking script (signature + pubkey, ~73 bytes)
+    script_pubkey: [u8; 25],               // Locking script from UTXO (25 bytes for P2PKH)
+    tx_hash: [u8; 32]                      // Transaction hash for signature verification
 ) -> pub bool {
     
     // 1. Extract and verify script hash matches UTXO commitment
@@ -24,7 +25,7 @@ fn main(
     assert(extracted_hash == utxo_script_hash, "Script hash must match UTXO");
     
     // 2. Execute Bitcoin script: script_sig + script_pubkey
-    execute_combined_script(script_sig, script_pubkey)
+    execute_combined_script(script_sig, script_pubkey, tx_hash)
 }
 
 // Extract script hash from raw script bytes (for P2SH verification)
@@ -39,22 +40,22 @@ fn extract_script_hash(script: [u8; 25]) -> [u8; 20] {
 }
 
 // Execute combined script_sig + script_pubkey using existing script engine
-fn execute_combined_script(script_sig: [u8; 25], script_pubkey: [u8; 25]) -> bool {
+fn execute_combined_script(script_sig: [u8; 75], script_pubkey: [u8; 25], tx_hash: [u8; 32]) -> bool {
     let stack = types::Stack::new();
     
     // Combine scripts into single execution array
-    let mut combined_script = [0; 50];
+    let mut combined_script = [0; 100];
     
     // Copy script_sig first
-    for i in 0..25 {
+    for i in 0..75 {
         combined_script[i] = script_sig[i];
     }
     
     // Copy script_pubkey after script_sig  
     for i in 0..25 {
-        combined_script[25 + i] = script_pubkey[i];
+        combined_script[75 + i] = script_pubkey[i];
     }
     
-    // Execute using existing script engine (length = 50 for full combined script)
-    script::execute_script(combined_script, 50, stack)
+    // Execute using existing script engine (length = 100 for full combined script)
+    script::execute_script(combined_script, 100, stack, tx_hash)
 }

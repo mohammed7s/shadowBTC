@@ -2,9 +2,9 @@
 
 // Removed BoundedVec import - using fixed arrays instead
 
-// Maximum sizes - medium for constraint testing  
-pub global MAX_ELEMENT_SIZE: u32 = 50;     // 2.5x from 20
-pub global MAX_STACK_SIZE: u32 = 50;       // 2.5x from 20
+// Maximum sizes - optimized for real Bitcoin signatures and pubkeys
+pub global MAX_ELEMENT_SIZE: u32 = 64;     // Full Bitcoin signature/pubkey size (32r + 32s or 32x + 32y)
+pub global MAX_STACK_SIZE: u32 = 16;       // Keep stack small for ZK efficiency
 
 // A single element on the Bitcoin script stack
 // Simple approach: store as bytes, convert to numbers when needed

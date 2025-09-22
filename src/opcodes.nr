@@ -28,9 +28,9 @@ impl Stack {
             }
             
             // Convert hash to StackElement
-            let mut hash_data = [0; 50]; // MAX_ELEMENT_SIZE
+            let mut hash_data = [0; 64]; // MAX_ELEMENT_SIZE
             for i in 0..20 {
-                if i < 50 { // Ensure we don't exceed array bounds
+                if i < 64 { // Ensure we don't exceed array bounds
                     hash_data[i] = hash_result[i];
                 }
             }
@@ -79,27 +79,49 @@ impl Stack {
         }
     }
     
-    // OP_CHECKSIG - Verify signature against public key and transaction
-    // For POC: Simplified signature verification
-    pub fn op_checksig(&mut self, _tx_hash: [u8; 32]) -> bool {
+    // OP_CHECKSIG - Simple ECDSA signature verification
+    pub fn op_checksig(&mut self, tx_hash: [u8; 32]) -> bool {
         if self.elements_len < 2 {
-            false // Need signature and public key
+            self.push(empty_element()); // Not enough elements = false
+            true
         } else {
-            let pubkey = self.pop().unwrap();
-            let signature = self.pop().unwrap();
-            
-            // For POC: Simple signature verification
-            // TODO: Implement proper ECDSA verification in later phases
-            
-            // Simple check: signature and pubkey must be non-empty
-            let is_valid = signature.is_true() & pubkey.is_true();
-            
-            if is_valid {
-                self.push(true_element());
-            } else {
-                self.push(empty_element());
+        
+        // Get signature and pubkey from stack (don't pop yet, just read)
+        let pubkey_element = self.elements[self.elements_len - 1];
+        let sig_element = self.elements[self.elements_len - 2];
+        
+        // Pop both elements
+        self.elements_len -= 2;
+        
+        // Extract public key coordinates (64 bytes: 32 x + 32 y)
+        let mut pub_key_x = [0; 32];
+        let mut pub_key_y = [0; 32];
+        for i in 0..32 {
+            if i < pubkey_element.length {
+                pub_key_x[i] = pubkey_element.data[i];
             }
-            
+            if (i + 32) < pubkey_element.length {
+                pub_key_y[i] = pubkey_element.data[i + 32];
+            }
+        }
+        
+        // Extract 64-byte signature (r,s format)
+        let mut signature = [0; 64];
+        for i in 0..64 {
+            if i < sig_element.length {
+                signature[i] = sig_element.data[i];
+            }
+        }
+        
+        // ECDSA verification using Noir's secp256k1
+        let is_valid = std::ecdsa_secp256k1::verify_signature(pub_key_x, pub_key_y, signature, tx_hash);
+        
+        if is_valid {
+            self.push(true_element());
+        } else {
+            self.push(empty_element());
+        }
+        
             true
         }
     }
