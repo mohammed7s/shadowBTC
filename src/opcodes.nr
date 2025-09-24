@@ -3,36 +3,37 @@
 
 use crate::types::{Stack, StackElement};
 use crate::stack::{true_element, empty_element};
+use sha256::sha256_var;
+use ripemd160::ripemd160;
 
 // For now, we'll implement the essential opcodes needed for P2PKH scripts:
 // OP_DUP, OP_HASH160, OP_EQUAL, OP_EQUALVERIFY, OP_CHECKSIG
 
 impl Stack {
     // OP_HASH160 - Hash top stack item with RIPEMD160(SHA256(x))
-    // Essential for P2PKH scripts
+    // Essential for P2PKH scripts - NOW WITH REAL BITCOIN HASH FUNCTIONS!
     pub fn op_hash160(&mut self) -> bool {
         if self.elements_len == 0 {
             false // Cannot hash empty stack
         } else {
             let element = self.pop().unwrap();
             
-            // For POC: We'll use a simplified hash (just take first 20 bytes)
-            // TODO: Implement proper SHA256 + RIPEMD160 in later phases
-            let mut hash_result = [0; 20];
-            
-            // Simple hash simulation: take first 20 bytes of input, pad with zeros
-            for i in 0..20 {
+            // Extract the actual data from the stack element
+            let mut input_data = [0; 64]; // MAX_ELEMENT_SIZE buffer
+            for i in 0..64 {
                 if i < element.length {
-                    hash_result[i] = element.data[i];
+                    input_data[i] = element.data[i];
                 }
             }
             
-            // Convert hash to StackElement
+            // REAL Bitcoin HASH160 = RIPEMD160(SHA256(input))
+            let sha_hash = sha256_var(input_data, element.length as u64);
+            let hash160_result = ripemd160(sha_hash);
+            
+            // Convert hash result to StackElement
             let mut hash_data = [0; 64]; // MAX_ELEMENT_SIZE
             for i in 0..20 {
-                if i < 64 { // Ensure we don't exceed array bounds
-                    hash_data[i] = hash_result[i];
-                }
+                hash_data[i] = hash160_result[i];
             }
             
             let hash_element = StackElement {
@@ -122,7 +123,7 @@ impl Stack {
             self.push(empty_element());
         }
         
-            true
+        is_valid
         }
     }
 }

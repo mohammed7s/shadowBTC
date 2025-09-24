@@ -8,54 +8,99 @@ mod script;
 
 mod stack_test;
 mod script_test;
+mod hash_test;
+mod opcodes_test;
 
-// Main circuit: Prove you can unlock a UTXO without revealing signature
+// Import hash libraries
+use sha256::sha256_var;
+use ripemd160::ripemd160;
+
+// Main circuit: Prove you can verify a Bitcoin signature without revealing it
 fn main(
     // PUBLIC INPUTS: What everyone can see
-    utxo_script_hash: pub [u8; 20],        // The UTXO's script hash from blockchain
+    pubkey_hash: pub [u8; 20],             // Hash of the public key (Bitcoin address)
     
-    // PRIVATE INPUTS: What only the prover knows
-    script_sig: [u8; 75],                  // Unlocking script (signature + pubkey, ~73 bytes)
-    script_pubkey: [u8; 25],               // Locking script from UTXO (25 bytes for P2PKH)
-    tx_hash: [u8; 32]                      // Transaction hash for signature verification
+    // PRIVATE INPUTS: What only the prover knows (same format as our working tests)
+    signature_r: [u8; 32],                 // ECDSA signature r component
+    signature_s: [u8; 32],                 // ECDSA signature s component  
+    pubkey_x: [u8; 32],                    // Public key x coordinate
+    pubkey_y: [u8; 32],                    // Public key y coordinate
+    tx_hash: [u8; 32]                      // Transaction hash that was signed
 ) -> pub bool {
     
-    // 1. Extract and verify script hash matches UTXO commitment
-    let extracted_hash = extract_script_hash(script_pubkey);
-    assert(extracted_hash == utxo_script_hash, "Script hash must match UTXO");
+    // 1. Verify pubkey hashes to expected address
+    let computed_hash = hash_pubkey(pubkey_x, pubkey_y);
+    assert(computed_hash == pubkey_hash, "Public key must hash to expected address");
     
-    // 2. Execute Bitcoin script: script_sig + script_pubkey
-    execute_combined_script(script_sig, script_pubkey, tx_hash)
+    // 2. Verify ECDSA signature (same as our working tests)
+    verify_bitcoin_signature(signature_r, signature_s, pubkey_x, pubkey_y, tx_hash)
 }
 
-// Extract script hash from raw script bytes (for P2SH verification)
-fn extract_script_hash(script: [u8; 25]) -> [u8; 20] {
-    // For now, return first 20 bytes as placeholder
-    // TODO: Implement proper HASH160(script) extraction
-    let mut hash = [0; 20];
-    for i in 0..20 {
-        hash[i] = script[i];
+// Hash public key coordinates to create Bitcoin address (HASH160 implementation)
+fn hash_pubkey(pubkey_x: [u8; 32], pubkey_y: [u8; 32]) -> [u8; 20] {
+    // Create compressed public key format (33 bytes)
+    // Format: [prefix_byte] + [32_byte_x_coordinate]
+    // prefix = 0x02 if y is even, 0x03 if y is odd
+    let mut compressed_pubkey = [0; 33];
+    
+    // Determine prefix based on y coordinate parity
+    let y_is_odd = (pubkey_y[31] & 1) == 1;
+    compressed_pubkey[0] = if y_is_odd { 0x03 } else { 0x02 };
+    
+    // Copy x coordinate
+    for i in 0..32 {
+        compressed_pubkey[i + 1] = pubkey_x[i];
     }
-    hash
+    
+    // HASH160 = RIPEMD160(SHA256(compressed_pubkey))
+    let sha_hash = sha256_var(compressed_pubkey, 33);
+    let ripemd_hash = ripemd160(sha_hash);
+    
+    ripemd_hash
 }
 
-// Execute combined script_sig + script_pubkey using existing script engine
-fn execute_combined_script(script_sig: [u8; 75], script_pubkey: [u8; 25], tx_hash: [u8; 32]) -> bool {
-    let stack = types::Stack::new();
+// Verify Bitcoin ECDSA signature (exactly like our working tests)
+fn verify_bitcoin_signature(
+    signature_r: [u8; 32],
+    signature_s: [u8; 32], 
+    pubkey_x: [u8; 32],
+    pubkey_y: [u8; 32],
+    tx_hash: [u8; 32]
+) -> bool {
+    let mut stack = types::Stack::new();
     
-    // Combine scripts into single execution array
-    let mut combined_script = [0; 100];
-    
-    // Copy script_sig first
-    for i in 0..75 {
-        combined_script[i] = script_sig[i];
+    // Create signature element (64 bytes: r + s) - same as working tests
+    let mut sig_data = [0; 64];
+    for i in 0..32 {
+        sig_data[i] = signature_r[i];
+        sig_data[32 + i] = signature_s[i];
     }
+    let sig_element = types::StackElement {
+        data: sig_data,
+        length: 64,
+    };
     
-    // Copy script_pubkey after script_sig  
-    for i in 0..25 {
-        combined_script[75 + i] = script_pubkey[i];
+    // Create pubkey element (64 bytes: x + y) - same as working tests  
+    let mut pubkey_data = [0; 64];
+    for i in 0..32 {
+        pubkey_data[i] = pubkey_x[i];
+        pubkey_data[32 + i] = pubkey_y[i];
     }
+    let pubkey_element = types::StackElement {
+        data: pubkey_data,
+        length: 64,
+    };
     
-    // Execute using existing script engine (length = 100 for full combined script)
-    script::execute_script(combined_script, 100, stack, tx_hash)
+    // Push elements and verify signature (exactly like working tests)
+    stack.push(sig_element);
+    stack.push(pubkey_element);
+    
+    let success = stack.op_checksig(tx_hash);
+    if !success {
+        false
+    } else {
+        // Check if signature actually verified
+        let result_element = stack.peek().unwrap();
+        result_element.is_true()
+    }
 }

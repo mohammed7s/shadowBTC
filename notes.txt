@@ -358,4 +358,62 @@ Project Overview
 
 
 
- yy
+ day3: 
+
+ Today we successfully implemented real Bitcoin hash functions and established a working end-to-end proof generation framework. Key achievements include:
+  • Added SHA256 and RIPEMD160 external libraries to Nargo.toml from noir-lang/sha256 and distributed-lab/noir-ripemd160
+  • Implemented real OP_HASH160 opcode using actual SHA256 + RIPEMD160 instead of placeholder (just copying bytes)
+  • Created comprehensive hash function tests covering basic functionality, determinism, and Bitcoin-specific use cases
+  • Updated main.nr to use real HASH160 for Bitcoin address verification (compressed pubkey → HASH160 → 20-byte address)
+  • Established working Prover.toml framework that matches our test format for end-to-end proof generation
+
+  We also reorganized the circuit architecture to match our working test patterns and achieved full signature verification compatibility. Major technical accomplishments:
+  • Modified main.nr interface from complex script parsing to direct signature/pubkey verification (matching our working tests)
+  • Fixed type mismatches between u32/u64 for hash function parameters and resolved compile-time loop bound issues
+  • Validated real Bitcoin ECDSA signature verification continues working with 359k ACIR opcodes constraint optimization
+  • Successfully generated ZK proofs that verify real Bitcoin signatures without revealing private keys
+  • Identified test organization issues and discussed cleanup strategies for better maintainability
+
+
+
+Day4: designing pools 
+
+i want something simple to demonstrate its possible. 
+we will keep amounts 1000sats per utxo 
+and hide the pubkey. but this brings another issue. how is the tx submitted? who pays for gas? 
+
+some designs arise: 
+- make the utxo amount hidden, and add utxo accounting in circuit. (adds complexity) 
+- for demo purposes, have an abstracted gas payment. not ideal. i wonder how long it will take to deplete. we can also make the user get a faucet when they sign up. again not great since our requirement is to absttact evm altogether for btc users. 
+- the utxo accounting and pays into a fee pool makes most sense honestly. 
+
+
+● Bitcoin Privacy Bridge Architecture Summary:
+
+  We're pivoting from a pure Bitcoin script verification system to a Bitcoin→EVM Privacy Bridge that allows Bitcoin users to deposit funds via bridge (Garden SDK) to an EVM L2
+   (Citrea/Rootstock) and spend privately within a shielded pool. Current Status: We have a working Noir circuit (359k constraints) that verifies real Bitcoin P2PKH signatures
+   with proper DER encoding, successfully tested with live testnet4 transactions and can generate ZK proofs hiding signatures while proving UTXO ownership.
+
+  Key Technical Challenges & Solutions:
+  • Gas Fee Problem: Bitcoin users can't pay EVM gas fees → Solution: Master backend account pays all gas for PoC, later upgrade to relayer network
+  • Address Abstraction: Bitcoin users only have BTC keys, need EVM interaction → Solution: Backend wallet handles all EVM transactions, users never see EVM addresses•
+  Recipient Privacy: Internal pool transfers leak recipient info → Solution: Start with deposit/withdrawal privacy (Tornado-style), later upgrade to full shielded transfers
+  with stealth addresses
+  • Fixed Denominations: All UTXOs worth exactly 1000 sats for perfect anonymity set matching
+  • Simple Privacy Model: Commitment = HASH160(pubkey), Nullifier = hash(commitment), prevents double-spend while hiding deposit→withdrawal linkage
+
+  Implementation Plan:
+  • Phase 1 (PoC): Master account backend + Garden Bridge integration + simple deposit/withdrawal privacy
+  • Phase 2 (Production): Stealth addresses + decentralized relayer network• Phase 3 (Ultimate): ZK-controlled smart contract accounts + full shielded internal transfers
+  • Frontend: Bitcoin-native UX that completely abstracts away EVM complexity
+
+
+
+TODO: 
+
+- add securty fixed for contracts
+- add more testing for circuits 
+
+
+
+
