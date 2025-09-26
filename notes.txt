@@ -409,11 +409,29 @@ some designs arise:
 
 
 
+
+
+fixed pools design with the followin cmmitment: 
+
+     # Bitcoin Privacy Pool - Commitment & Discovery Specification
+     ## Commitment Scheme
+     The privacy pool uses a deterministic commitment scheme to ensure uniqueness while enabling user discovery. Each commitment is generated as
+     `keccak256(abi.encode(p2pkh_hash, nonce))` where `p2pkh_hash` is the user's Bitcoin address hash (20 bytes) and `nonce` is a sequential counter starting from 1. This
+     approach guarantees that each deposit creates a unique commitment, preventing double-spending while maintaining unlinkability between deposits and withdrawals.
+     ## Note Discovery
+     Users can discover their commitments by scanning deterministically generated commitment hashes. For a given Bitcoin address, users iterate through nonces from 1 to
+     `totalDeposits` (the global deposit counter), computing `keccak256(abi.encode(my_p2pkh, nonce))` for each value and checking if that commitment exists in the contract.
+     This scanning approach requires O(total_deposits) operations but ensures users can always recover their funds using only their Bitcoin private key, without relying on 
+     external storage or backup systems. The deterministic nature means lost commitments can be regenerated from the user's Bitcoin key alone.
+
+
+
+
+
 TODO: 
 
 - add securty fixed for contracts
 - add more testing for circuits 
-
-
-
+- DER encoding in circcuit 
+- update circuit to manage spending rules in pool. 
 

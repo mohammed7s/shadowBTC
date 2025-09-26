@@ -1,0 +1,32 @@
+{
+  "name": "bitcoin-privacy-bridge-backend",
+  "version": "1.0.0",
+  "description": "Backend service for Bitcoin Privacy Bridge with Garden SDK integration",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "test:garden": "tsx src/test-garden.ts"
+  },
+  "dependencies": {
+    "@catalogfi/wallets": "latest",
+    "@coral-xyz/anchor": "^0.28.0",
+    "@gardenfi/core": "latest",
+    "@gardenfi/orderbook": "latest",
+    "@gardenfi/utils": "latest",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "ethers": "^6.8.0",
+    "express": "^4.18.2",
+    "viem": "latest",
+    "winston": "^3.11.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.5.2",
+    "nodemon": "^3.0.0",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.2"
+  },
+  "type": "module"
+}

@@ -98,7 +98,7 @@ impl StackElement {
             let mut has_nonzero = false;
             // Check only the actual length, with a reasonable bound
             let check_len = if self.length > 100 { 100 } else { self.length };
-            for i in 0..50 { // Use MAX_ELEMENT_SIZE as bound
+            for i in 0..64 { // Use MAX_ELEMENT_SIZE as bound
                 if (i < check_len) & (self.data[i] != 0) {
                     has_nonzero = true;
                 }
@@ -114,7 +114,7 @@ impl StackElement {
         } else {
             let mut all_equal = true;
             // Use fixed loop bound
-            for i in 0..50 { // MAX_ELEMENT_SIZE
+            for i in 0..64 { // MAX_ELEMENT_SIZE
                 if (i < self.length) & (self.data[i] != other.data[i]) {
                     all_equal = false;
                 }

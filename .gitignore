@@ -14,3 +14,17 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Backend dependencies and builds
+backend/node_modules/
+backend/dist/
+backend/.env
+
+# Rust build artifacts
+rust/target/
+
+# Contracts build artifacts
+contracts/node_modules/
+contracts/artifacts/
+contracts/cache/
+contracts/.env

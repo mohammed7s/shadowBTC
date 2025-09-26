@@ -1,0 +1,22 @@
+[package]
+name = "bitcoin-tx"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# Core Bitcoin library for transaction handling
+bitcoin = { version = "0.32", features = ["rand"] }
+# For random key generation
+rand = "0.8"
+# For hex encoding/decoding  
+hex = "0.4"
+# For JSON serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# For CLI argument parsing
+clap = { version = "4.0", features = ["derive"] }
+# For pretty output
+colored = "2.0"
+# For HTTP requests (broadcasting transactions)
+reqwest = { version = "0.11", features = ["json"] }
+tokio = { version = "1.0", features = ["full"] }
